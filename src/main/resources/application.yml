@@ -1,0 +1,76 @@
+# ===================================================================
+# RIKKEIPAY ASSISTANT - RESILIENT DISTRIBUTED TRACING CONFIGURATION
+# ===================================================================
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: rikkeipay-assistant-tracing-service
+
+  # Spring AI Configuration (Fallback / Mock AI Service)
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:mock-key-for-rikkeipay-testing}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: gpt-4o-mini
+          temperature: 0.2
+
+# ===================================================================
+# ACTUATOR & TELEMETRY OBSERVABILITY
+# ===================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+  # Tracing Configuration with Micrometer & OpenTelemetry
+  tracing:
+    enabled: true
+    sampling:
+      probability: 1.0 # 100% trace sampling for banking transaction auditing
+    propagation:
+      type: W3C
+
+  # OpenTelemetry OTLP Exporter Configuration (Langfuse Ingestion)
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:3000/api/public/otel/v1/traces}
+      timeout: ${OTEL_EXPORTER_OTLP_TIMEOUT:5000ms}
+      headers:
+        # Authorization: Basic <base64(pk-lf-...:sk-lf-...)>
+        # Example for pk-lf-123456:sk-lf-654321 -> cGstbGYtMTIzNDU2OnNrLWxmLTY1NDMyMQ==
+        Authorization: ${LANGFUSE_AUTH_HEADER:Basic cGstbGYtMTIzNDU2Nzg5MGFiY2RlZjA5ODc2NTQzMjE6c2stbGYtMDk4NzY1NDMyMWZlZGNiYTEyMzQ1Njc4OTA=}
+      compression: none
+
+# ===================================================================
+# OPENTELEMETRY BATCH SPAN PROCESSOR DEFENSE PARAMETERS (RAM & NON-BLOCKING)
+# ===================================================================
+opentelemetry:
+  batch-processor:
+    # Kích thước hàng đợi tối đa trong bộ nhớ RAM trước khi kích hoạt cơ chế Drop Spans
+    max-queue-size: ${OTEL_BSP_MAX_QUEUE_SIZE:2048}
+    # Chu kỳ trễ giữa các lần flush batch sang Langfuse (milliseconds)
+    schedule-delay: ${OTEL_BSP_SCHEDULE_DELAY:5000ms}
+    # Số lượng spans tối đa được gửi trong 01 đợt HTTP request
+    max-export-batch-size: ${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:512}
+    # Thời gian timeout tối đa cho mỗi đợt export (tránh treo thread OTel)
+    export-timeout: ${OTEL_BSP_EXPORT_TIMEOUT:30000ms}
+    # Cơ chế phòng thủ: Tự động Drop Spans khi hàng đợi đầy (true = non-blocking)
+    drop-on-queue-full: true
+
+# ===================================================================
+# LANGFUSE CLIENT PROPERTIES
+# ===================================================================
+langfuse:
+  base-url: ${LANGFUSE_BASE_URL:http://localhost:3000}
+  public-key: ${LANGFUSE_PUBLIC_KEY:pk-lf-1234567890abcdef0987654321}
+  secret-key: ${LANGFUSE_SECRET_KEY:sk-lf-0987654321fedcba1234567890}
+  environment: ${SPRING_PROFILES_ACTIVE:production}
